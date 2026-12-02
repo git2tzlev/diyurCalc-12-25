@@ -683,6 +683,7 @@ def completion_status_route(
     work_year: int = None,
     work_month: int = None,
     export_file_id: int = None,
+    return_to: str = None,
 ):
     """Change the lifecycle status of a guide's completions."""
     return change_completion_group_status(
@@ -696,6 +697,7 @@ def completion_status_route(
         to_status=to_status,
         token=token,
         export_file_id=export_file_id,
+        return_to=return_to,
     )
 
 

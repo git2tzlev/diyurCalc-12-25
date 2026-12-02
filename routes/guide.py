@@ -61,7 +61,7 @@ from core.clothing_pay import (
     apply_clothing_pay_to_totals,
     calculate_clothing_pay_for_person,
 )
-from core.auth import enforce_housing_filter_guide_access
+from core.auth import create_action_token, enforce_housing_filter_guide_access
 from services.pdf_renderer import render_html_to_pdf_bytes
 from utils.utils import month_range_ts, format_currency, format_currency_total, human_date
 
@@ -1362,6 +1362,8 @@ def guide_view(
             "other_housing_arrays": other_housing_arrays,
             "holiday_payment_setup": holiday_payment_setup,
             "holiday_payment_chain_summary": holiday_payment_chain_summary,
+            "approved_completion_events_count": len(completion_result["selected_events"]),
+            "completion_status_token": create_action_token(request, "completion_status"),
         },
     )
     render_time = time.time() - render_start

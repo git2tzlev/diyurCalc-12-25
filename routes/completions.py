@@ -513,6 +513,7 @@ def change_completion_group_status(
     work_year: Optional[int] = None,
     work_month: Optional[int] = None,
     export_file_id: Optional[int] = None,
+    return_to: Optional[str] = None,
 ) -> Response:
     """Approve, reopen or mark a guide's completions as paid, for one work month or all."""
     if not validate_action_token(request, token, "completion_status"):
@@ -539,10 +540,15 @@ def change_completion_group_status(
     if not updated:
         raise HTTPException(status_code=404, detail="לא נמצאו אירועים מתאימים לשינוי")
     from urllib.parse import urlencode
-    return Response(
-        status_code=303,
-        headers={"Location": f"/completions?{urlencode({'year': payment_year, 'month': payment_month})}"},
-    )
+    location = f"/completions?{urlencode({'year': payment_year, 'month': payment_month})}"
+    if _is_local_path(return_to):
+        location = return_to
+    return Response(status_code=303, headers={"Location": location})
+
+
+def _is_local_path(url: Optional[str]) -> bool:
+    """Allow redirecting only to a path inside the app, never to another host."""
+    return bool(url) and url.startswith("/") and not url.startswith("//") and "\\" not in url
 
 
 async def completion_reports_bulk_send_stream(

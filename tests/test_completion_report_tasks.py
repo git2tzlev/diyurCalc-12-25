@@ -157,6 +157,15 @@ class CompletionBulkSendSelectionTests(unittest.TestCase):
         self.assertIn("לא נבחרו דוחות השלמות לשליחה", body)
 
 
+class CompletionStatusRedirectTests(unittest.TestCase):
+    def test_local_guide_path_is_allowed(self):
+        self.assertTrue(completion_routes._is_local_path("/guide/214?year=2026&month=11#tab-merav"))
+
+    def test_external_or_empty_targets_are_rejected(self):
+        for url in (None, "", "https://evil.com", "//evil.com", "/\\evil.com", "guide/214"):
+            self.assertFalse(completion_routes._is_local_path(url), url)
+
+
 class _FakeRequest:
     def __init__(self):
         self.state = type("State", (), {"current_user": None})()

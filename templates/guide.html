@@ -1506,12 +1506,25 @@
       <section class="panel panel-merav">
         <div style="display: flex; align-items: center; justify-content: space-between; margin-bottom: 12px;">
           <h2 style="margin: 0; font-size: 18px;">ייצוא שכר ונתונים</h2>
-          <!-- כפתור ייצוא לגשר -->
-          <a href="/export/gesher/person/{{ person.id }}?year={{ selected_year }}&month={{ selected_month }}"
-            class="button"
-            style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; text-decoration: none; padding: 6px 14px; border-radius: 6px; font-weight: bold; font-size: 13px;">
-            📥 הורד קובץ גשר
-          </a>
+          <div style="display: flex; gap: 8px; align-items: center;">
+            {% if approved_completion_events_count %}
+            {% set guide_return_to = '/guide/' ~ person.id ~ '?year=' ~ selected_year ~ '&month=' ~ selected_month ~ '#tab-merav' %}
+            <form method="post" style="margin: 0;"
+              action="/completions/status?payment_year={{ selected_year }}&payment_month={{ selected_month }}&person_id={{ person.id }}&from_status=included_in_export&to_status=exported&token={{ completion_status_token|urlencode }}&return_to={{ guide_return_to|urlencode }}"
+              onsubmit="return confirm('לסמן את ההשלמות המאושרות של המדריך לחודש {{ '%02d'|format(selected_month) }}/{{ selected_year }} כשולמו?\nאחרי הסימון הן לא ייכנסו יותר לקובץ גשר של החודש.');">
+              <button type="submit"
+                style="background: #059669; color: white; border: none; padding: 6px 14px; border-radius: 6px; font-weight: bold; font-size: 13px; cursor: pointer;">
+                ✔ סמן השלמות כשולמו ({{ approved_completion_events_count }})
+              </button>
+            </form>
+            {% endif %}
+            <!-- כפתור ייצוא לגשר -->
+            <a href="/export/gesher/person/{{ person.id }}?year={{ selected_year }}&month={{ selected_month }}"
+              class="button"
+              style="background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; text-decoration: none; padding: 6px 14px; border-radius: 6px; font-weight: bold; font-size: 13px;">
+              📥 הורד קובץ גשר
+            </a>
+          </div>
         </div>
 
         {% if daily_segments or (monthly_totals.total_payment or 0) > 0 %}
@@ -2011,6 +2024,10 @@
 </div>
 
 <script>
+  // חזרה לכרטיס עם עוגן לשונית (למשל #tab-merav) פותחת את הלשונית
+  const hashTab = document.getElementById(location.hash.slice(1));
+  if (hashTab && hashTab.name === 'tabset') hashTab.checked = true;
+
   let holidayPaymentSetupData = null;
 
   function closeHolidayPaymentModal() {
