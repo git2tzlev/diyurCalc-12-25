@@ -15,6 +15,7 @@ from app_utils import (
     aggregate_daily_segments_to_monthly,
     calculate_wage_rate,
     get_effective_hourly_rate,
+    _absence_base_rate,
     _get_asd_seniority_supplement,
     _apply_tagbur_dynamic_boundaries,
     _filter_asd_completion_reports_for_one_time_exclusion,
@@ -22,6 +23,7 @@ from app_utils import (
     _should_calculate_monthly_accruals,
 )
 from core.constants import (
+    ASD_HOUSING_ARRAY_ID,
     ASD_SENIORITY_SUPPLEMENT,
     TAGBUR_FRIDAY_SHIFT_ID,
     TAGBUR_SHABBAT_SHIFT_ID,
@@ -811,6 +813,8 @@ class TestPaymentComponentsClassification(unittest.TestCase):
                 {"hours": 1.0, "rate": 40.0, "payment": 40.0},
             ],
         )
+        # (2 × 34.40 + 1 × 40.00) / 3
+        self.assertEqual(totals["vacation_rate"], 36.27)
 
     def test_sick_payment_details_group_paid_hours_by_rate(self):
         totals = aggregate_daily_segments_to_monthly(
@@ -852,6 +856,33 @@ class TestPaymentComponentsClassification(unittest.TestCase):
                 {"hours": 1.0, "rate": 40.0, "payment": 40.0, "raw_hours": 1.0},
             ],
         )
+        # ממוצע לפי שעות המחלה הגולמיות, לא לפי השעות המשולמות: (120 × 34.40 + 60 × 40.00) / 180
+        self.assertEqual(totals["sick_rate"], 36.27)
+
+    def test_absence_rates_ignore_special_standby_and_default_to_minimum(self):
+        """כוננות חופשה מיוחדת (0 דקות) לא משנה את תעריף הבסיס; בלי מחלה התעריף הוא שכר מינימום."""
+        totals = aggregate_daily_segments_to_monthly(
+            conn=None,
+            daily_segments=[
+                {
+                    "date_obj": date(2026, 4, 1),
+                    "total_minutes_no_standby": 120,
+                    "chains": [
+                        {"type": "vacation", "total_minutes": 120, "payment": 82.80, "effective_rate": 41.40},
+                        {"type": "vacation", "total_minutes": 0, "payment": 29.60, "effective_rate": 99.60},
+                    ],
+                }
+            ],
+            person_id=1,
+            year=2026,
+            month=4,
+            minimum_wage=34.40,
+            preloaded_payment_comps=[],
+            person_start_date=date(2026, 1, 1),
+        )
+
+        self.assertEqual(totals["vacation_rate"], 41.40)
+        self.assertEqual(totals["sick_rate"], 34.40)
 
     def _aggregate_payment_comps(
         self,
@@ -945,6 +976,32 @@ class TestAsdSenioritySupplement(unittest.TestCase):
         )
 
         self.assertEqual(supplement, 0)
+
+
+class TestAbsenceBaseRate(unittest.TestCase):
+    """תעריף בסיס לחופשה/מחלה/חג = תעריף משמרת חול של המדריך."""
+
+    MARRIED_FIXED_RATES = {
+        (WEEKDAY_SHIFT_TYPE_ID, ASD_HOUSING_ARRAY_ID): {
+            'weekday_single_rate': None, 'weekday_single_wage_percentage': None,
+            'weekday_married_rate': 4000, 'weekday_married_wage_percentage': None,
+            'shabbat_rate': None, 'shabbat_wage_percentage': None,
+        }
+    }
+
+    def test_supplements_added_to_minimum_wage(self):
+        """רווק ב-ASD: שכר מינימום + תפקוד נמוך 3₪ + ותק 3₪."""
+        rate = _absence_base_rate(ASD_HOUSING_ARRAY_ID, False, 600, 35.40, self.MARRIED_FIXED_RATES)
+        self.assertAlmostEqual(rate, 41.40)
+
+    def test_married_fixed_rate_wins_over_supplements(self):
+        """נשוי ב-ASD עם תעריף קבוע 40₪: התוספות לא מתווספות, כמו בעבודה."""
+        rate = _absence_base_rate(ASD_HOUSING_ARRAY_ID, True, 600, 35.40, self.MARRIED_FIXED_RATES)
+        self.assertEqual(rate, 40.0)
+
+    def test_no_housing_rates_is_minimum_wage(self):
+        """בלי תוספות ובלי תעריף מערך - שכר מינימום (ללא שינוי מהמצב הקודם)."""
+        self.assertEqual(_absence_base_rate(1, True, 0, 35.40, {}), 35.40)
 
 
 class TestPreviousMonthCarryoverFiltering(unittest.TestCase):

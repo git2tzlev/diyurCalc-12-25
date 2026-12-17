@@ -10,483 +10,19 @@
 
   <title>{{ title or "ניהול משמרות" }}</title>
 
-    <style>
-
-    :root {
-
-      font-family: "Segoe UI", Arial, sans-serif;
-
-      color: #333; /* Darker text for better contrast */
-
-      background: #f0f2f5; /* Lighter background */
-
-    }
-
-    body {
-
-      margin: 0;
-
-      padding: 0 0 40px;
-
-      background: #f0f2f5;
-
-    }
-
-    header {
-
-      background: linear-gradient(to right, #2c3e50, #4a69bd); /* Modern gradient background */
-
-      color: #ffffff; /* White text for contrast */
-
-      padding: 15px 25px; /* Increased padding */
-
-      display: flex;
-
-      align-items: center;
-
-      justify-content: space-between;
-      box-shadow: 0 4px 12px rgba(0,0,0,0.15); /* Stronger shadow for depth */
-
-      transition: all 0.3s ease-in-out; /* Smooth transition for all changes */
-
-      border-bottom: 3px solid #5cb85c; /* A subtle accent line */
-
-    }
-
-    header.demo-mode {
-
-      background: linear-gradient(to right, #d35400, #e67e22) !important; /* Orange gradient for demo mode */
-
-      border-bottom-color: #f0ad4e !important;
-
-    }
-
-    header a {
-
-      color: #ffffff;
-
-      text-decoration: none;
-
-      font-weight: 500; /* Slightly lighter font weight */
-
-      padding: 8px 12px;
-
-      border-radius: 6px; /* Slightly rounded corners for links */
-
-      transition: background 0.2s ease-in-out;
-
-    }
-
-    header a:hover {
-
-      background: rgba(255, 255, 255, 0.2); /* Light background on hover */
-
-      text-decoration: none;
-
-    }
-
-    .nav-link {
-
-        font-weight: normal; 
-
-        opacity: 0.9; 
-
-        font-size: 0.9em; 
-
-        background: rgba(255,255,255,0.2); 
-
-        padding: 4px 8px; 
-
-        border-radius: 4px;
-
-        margin-right: 5px;
-        white-space: nowrap; /* Ensure text stays on one line */
-
-    }
-
-    .nav-link:hover {
-
-        background: rgba(255,255,255,0.3);
-
-    }
-
-    .main-nav-link { /* New style for the main title link */
-
-      font-size: 1.2em; 
-
-      font-weight: 700; 
-
-      padding: 5px 10px; 
-
-      background: rgba(255,255,255,0.1); 
-
-      border-radius: 6px;
-
-    }
-
-    .main-nav-link:hover {
-
-      background: rgba(255,255,255,0.2);
-
-    }
-
-
-
-    /* Updated styles for select and button in header */
-
-    header select,
-
-    header button {
-
-      padding: 8px 14px; /* Slightly larger padding */
-
-      border-radius: 20px; /* More rounded corners */
-
-      border: 1px solid rgba(255,255,255,0.4); /* Lighter border */
-
-      font-size: 0.9em;
-
-      cursor: pointer;
-
-      background: rgba(255,255,255,0.1); /* Slightly transparent background */
-
-      color: #fff;
-
-      transition: all 0.2s ease-in-out;
-
-    }
-
-
-
-    header select:hover,
-
-    header button:hover {
-
-      background: rgba(255,255,255,0.2); /* More transparent on hover */
-
-      border-color: #fff;
-
-    }
-
-
-
-    header button {
-
-      background: #5cb85c; /* Green button for actions */
-
-      border-color: #5cb85c;
-
-    }
-
-    header button:hover {
-
-      background: #4cae4c;
-
-      border-color: #4cae4c;
-
-    }
-
-
-
-    /* Specific styles for demo toggle button */
-
-    #demo-toggle-btn {
-
-        border: 2px solid #fff; /* White border for emphasis */
-
-        background: transparent;
-
-    }
-
-    #demo-toggle-btn:hover {
-
-        background: rgba(255, 255, 255, 0.1);
-
-    }
-
-    #demo-indicator {
-
-        width: 12px; /* Larger indicator */
-
-        height: 12px;
-
-        border-radius: 50%;
-
-        margin-left: 5px; /* Spacing from label */
-
-    }
-
-
-
-    /* Version and user info styles */
-
-    .header-info {
-
-        color: #fff;
-
-        text-align: left;
-
-        font-size: 0.7em; /* Adjusted font size */
-
-        opacity: 0.9;
-
-        display: flex;
-
-        flex-direction: column; /* Changed from row to column */
-        align-items: flex-start; /* Changed from center to flex-start */
-        gap: 0; /* Removed gap for vertical spacing */
-    }
-
-    .header-info div:first-child {
-
-        font-weight: 500;
-
-    }
-
-    .header-info div:last-child {
-
-        font-size: 0.6em; /* Adjusted font size */
-
-        opacity: 0.7;
-
-    }
-
-    .user-info-section {
-
-        display: flex;
-
-        align-items: center;
-
-        gap: 5px; /* Adjusted gap */
-    }
-
-    .user-info-section span {
-
-        color: #fff;
-
-        font-size: 0.8em; /* Adjusted font size */
-
-        font-weight: 500;
-
-    }
-
-    .user-info-section a {
-
-        color: #fff; 
-
-        opacity: 0.8; 
-
-        font-size: 0.7em; /* Adjusted font size */
-
-        background: rgba(255,255,255,0.15); 
-
-        padding: 3px 8px; /* Adjusted padding */
-
-        border-radius: 15px; /* Pill-shaped logout button */
-
-    }
-
-    .user-info-section a:hover {
-
-        background: rgba(255,255,255,0.25);
-
-    }
-
-    main {
-
-      max-width: fit-content;
-
-      min-width: 900px;
-
-      margin: 24px auto;
-
-      padding: 0 20px;
-
-    }
-
-    .card {
-
-      background: #fff;
-
-      border-radius: 10px;
-
-      padding: 16px 18px;
-
-      box-shadow: 0 1px 4px rgba(0,0,0,0.08);
-
-      margin-bottom: 16px;
-
-    }
-
-    table {
-
-      width: 100%;
-
-      border-collapse: collapse;
-
-    }
-
-    th, td {
-
-      padding: 8px 10px;
-
-      border-bottom: 1px solid #eee;
-
-      text-align: right;
-
-    }
-
-    th {
-
-      background: #f2f4f7;
-
-      font-weight: 700;
-
-      font-size: 14px;
-
-    }
-
-    tr:nth-child(even) { background: #fafafa; }
-
-    a { color: #1f6feb; }
-
-    .pill {
-
-      display: inline-block;
-
-      padding: 2px 8px;
-
-      border-radius: 12px;
-
-      background: #e8f0ff;
-
-      color: #1f6feb;
-
-      font-size: 12px;
-
-    }
-
-    .tabs {
-
-      margin-top: 12px;
-
-    }
-
+  <link rel="stylesheet" href="/static/interface.css?v=20261217-1" media="screen">
+  <script src="/static/interface.js?v=20261217-1" defer></script>
+  <style>
+    :root { font-family: "Segoe UI", Arial, sans-serif; }
     .tabs input[type=radio] { display: none; }
-
-    .tabs label {
-
-      padding: 10px 14px;
-
-      background: #e9eef5;
-
-      border: 1px solid #d0d7de;
-
-      cursor: pointer;
-
-      border-bottom: none;
-
-      margin-left: 4px;
-
-      border-radius: 8px 8px 0 0;
-
-      font-weight: 600;
-
-    }
-
-    .tabs label:hover { background: #dfe7f1; }
-
-    .tabs .tab-panels {
-
-      border: 1px solid #d0d7de;
-
-      border-radius: 0 10px 10px 10px;
-
-      background: #fff;
-
-      padding: 14px;
-
-      margin-top: -1px;
-
-    }
-
     .tabs .panel { display: none; }
-
     #tab-shifts:checked ~ .tab-panels .panel-shifts { display: block; }
-
     #tab-segments:checked ~ .tab-panels .panel-segments { display: block; }
-
     #tab-chains:checked ~ .tab-panels .panel-chains { display: block; }
-
     #tab-monthly:checked ~ .tab-panels .panel-monthly { display: block; }
-
     #tab-merav:checked ~ .tab-panels .panel-merav { display: block; }
-
     #tab-notes:checked ~ .tab-panels .panel-notes { display: block; }
-
     #tab-simple:checked ~ .tab-panels .panel-simple { display: block; }
-
-
-
-    #tab-shifts:checked + label,
-
-    #tab-segments:checked + label,
-
-    #tab-chains:checked + label,
-
-    #tab-monthly:checked + label,
-
-    #tab-merav:checked + label,
-
-    #tab-notes:checked + label,
-
-    #tab-simple:checked + label {
-
-      background: #fff;
-
-      border-bottom: 2px solid #fff;
-
-      position: relative;
-
-      top: 1px;
-
-      z-index: 2;
-
-    }
-
-    .muted { color: #666; font-size: 14px; }
-
-    .header-line { display: flex; align-items: center; justify-content: space-between; }
-
-    .controls { display: flex; gap: 8px; align-items: center; }
-
-    select, button {
-
-      padding: 6px 10px;
-
-      border-radius: 6px;
-
-      border: 1px solid #c8d1dc;
-
-      font-size: 14px;
-
-    }
-
-    button {
-
-      background: #1f6feb;
-
-      color: #fff;
-
-      border: none;
-
-      cursor: pointer;
-
-    }
-
-    button:hover { background: #1957b8; }
-
-    .section-title { margin: 0 0 12px; }
 
     /* Print styles */
 
@@ -590,7 +126,7 @@
 
         font-size: 7px !important;
 
-        
+
 
       }
 
@@ -636,11 +172,40 @@
 
 <body>
 
-  <header>
-   <div style="display: flex; align-items: center; gap: 10px;"> {# Left group #}
-        <img src="/static/logo_tzohar_new.jpg" alt="לוגו עמותת צהר" style="height: 40px; border-radius: 6px;">
+  <header class="app-header">
+    <div class="app-header-top">
+      <div class="app-brand">
+        <img src="/static/logo_tzohar_new.jpg" alt="לוגו עמותת צהר" width="122" height="44">
         <a href="/" class="main-nav-link">מדריכים - דוח שעות</a>
-        {# Navigation links #}
+      </div>
+      <div class="app-context">
+        {% if not request.state.current_user or request.state.current_user.role != 'framework_manager' %}
+        <select id="housing-array-select" onchange="setHousingArrayFilter(this.value)">
+            <option value="">כל המערכים</option>
+        </select>
+        {% endif %}
+        {% if request.state.current_user and request.state.current_user.role == 'super_admin' %}
+        <button id="demo-toggle-btn" onclick="toggleDemoMode()">
+            <span id="demo-indicator"></span>
+
+            <span id="demo-label">ייצור</span>
+        </button>
+        {% endif %}
+        <div class="header-info">
+            <div>גרסה {{ app_version }}</div>
+
+            <div id="db-name-display"></div>
+        </div>
+
+        {% if request.state.current_user %}
+        <div class="user-info-section">
+            <span>{{ request.state.current_user.name }}</span>
+            <a href="/logout">יציאה</a>
+        </div>
+        {% endif %}
+      </div>
+    </div>
+    <nav class="app-nav" aria-label="ניווט ראשי">
         <a href="/summary" class="nav-link">סיכום שכר כללי</a>
         <a href="/stats" class="nav-link">סטטיסטיקות</a>
         <a href="/reports" class="nav-link">ניהול דוחות</a>
@@ -654,30 +219,7 @@
         <a href="/admin/email-settings" class="nav-link">⚙️ הגדרות מייל</a>
         <a href="/admin/demo-sync" class="nav-link">סנכרון דמו</a>
         {% endif %}
-        {# Controls group #}
-        {% if not request.state.current_user or request.state.current_user.role != 'framework_manager' %}
-        <select id="housing-array-select" onchange="setHousingArrayFilter(this.value)">
-            <option value="">כל המערכים</option>
-        </select>
-        {% endif %}
-        {% if request.state.current_user and request.state.current_user.role == 'super_admin' %}
-        <button id="demo-toggle-btn" onclick="toggleDemoMode()">
-            <span id="demo-indicator"></span>
-            <span id="demo-label">ייצור</span>
-        </button>
-        {% endif %}
-        <div class="header-info">
-            <div>גרסה {{ app_version }}</div>
-            <div id="db-name-display"></div>
-        </div>
-    </div>
-    {# Right group: User info section #}
-    {% if request.state.current_user %}
-    <div class="user-info-section">
-        <span>{{ request.state.current_user.name }}</span>
-        <a href="/logout">יציאה</a>
-    </div>
-    {% endif %}
+    </nav>
   </header>
 
   <main>
@@ -693,51 +235,21 @@
     // Demo mode toggle functionality
 
     function updateDemoUI(isDemo) {
-
         const indicator = document.getElementById('demo-indicator');
-
         const label = document.getElementById('demo-label');
-
         const btn = document.getElementById('demo-toggle-btn');
-
         const header = document.querySelector('header');
-
         const dbDisplay = document.getElementById('db-name-display');
 
-
-
-        if (isDemo) {
-
-            indicator.style.background = '#ffc107';
-
-            label.textContent = 'פיתוח';
-
-            btn.style.background = 'rgba(255, 193, 7, 0.3)';
-
-            btn.style.borderColor = '#ffc107';
-
-            header.classList.add('demo-mode');
-
-            dbDisplay.textContent = 'מסד: diyurdemodb (פיתוח)';
-
-        } else {
-
-            indicator.style.background = '#28a745';
-
-            label.textContent = 'עבודה';
-
-            btn.style.background = 'transparent';
-
-            btn.style.borderColor = '#fff';
-
-            header.classList.remove('demo-mode');
-
-            dbDisplay.textContent = 'מסד: defaultdb (עבודה)';
-
+        if (indicator && label && btn) {
+            indicator.style.background = isDemo ? '#d58a15' : '#29845d';
+            label.textContent = isDemo ? 'פיתוח' : 'עבודה';
         }
-
+        header.classList.toggle('demo-mode', isDemo);
+        dbDisplay.textContent = isDemo
+            ? 'מסד: diyurdemodb (פיתוח)'
+            : 'מסד: defaultdb (עבודה)';
     }
-
 
 
     async function toggleDemoMode() {
@@ -908,7 +420,7 @@
 
             console.error('Failed to load housing arrays:', err);
 
-            
+
 
         }
 
@@ -946,7 +458,8 @@
 
         try {
 
-            await fetch('/api/set-housing-array-filter', {
+            await fetch('/api/set-housing-array-filter', {
+
 
                 method: 'POST',
 
@@ -962,7 +475,7 @@
 
             console.error('Failed to set housing array filter:', err);
 
-            
+
 
         }
 

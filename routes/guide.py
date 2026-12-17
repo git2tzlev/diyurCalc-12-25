@@ -393,11 +393,11 @@ def _inject_holiday_payment(
         monthly_totals["holiday_payment"] = hp
         monthly_totals["holiday_payment_count"] = hp_data["count"]
         monthly_totals["holiday_payment_rate"] = hp_data["rate"]
-        monthly_totals["holiday_payment_hours"] = (
-            round(hp / round(minimum_wage, 2), 2)
-            if minimum_wage else 0
+        hp_details = hp_data.get("details", []) or []
+        monthly_totals["holiday_payment_hours"] = round(
+            sum(float(item.get("hours") or 0) for item in hp_details), 2
         )
-        monthly_totals["holiday_payment_details"] = hp_data.get("details", [])
+        monthly_totals["holiday_payment_details"] = hp_details
         hp_rounded = round(round(hp, 2), 1)
         monthly_totals["total_payment"] = monthly_totals.get("total_payment", 0) + hp_rounded
         monthly_totals["gesher_total"] = monthly_totals.get("gesher_total", 0) + hp_rounded
@@ -537,11 +537,12 @@ def _build_holiday_payment_chain_summary(
                 "standby_net": breakdown["standby_net"],
                 "payment": summary["amount"],
             })
-        elif minimum_wage > 0 and summary["rate"] > 0:
+        else:
+            hourly_rate = hp_data["details"][0]["hourly_rate"]
             summary["payment_details"].append({
                 "count": summary["count"],
-                "hours": round(summary["rate"] / round(minimum_wage, 2), 2),
-                "rate": round(minimum_wage, 2),
+                "hours": round(summary["rate"] / hourly_rate, 2),
+                "rate": hourly_rate,
                 "payment": summary["amount"],
             })
     else:
@@ -1265,7 +1266,7 @@ def guide_view(
         for display_order, (symbol, internal_key, display_name) in enumerate((
             ("253", "completion_non_pension", "הפרשי השלמות לא לפנסיה"),
             ("317", "completion_pension", "הפרשי השלמות לפנסיה"),
-            ("306", "completion_sick_pay", "תשלום מחלה רטרו"),
+            ("331", "completion_sick_pay", "תשלום מחלה רטרו"),
             ("332", "completion_vacation_pay", "תשלום חופשה רטרו"),
             ("414", "completion_sick_days", "ניצול מחלה רטרו"),
             ("427", "completion_vacation_days", "ניצול חופשה רטרו"),

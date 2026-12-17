@@ -356,16 +356,10 @@ def _inject_holiday_hours(conn, totals: dict[str, Any], person_id: int, year: in
     totals["holiday_payment_rate"] = hp_data["rate"]
     details = hp_data.get("details", []) or []
     totals["holiday_payment_details"] = details
-    if details:
-        totals["holiday_payment_hours"] = round(
-            sum(float(item.get("hours") or 0) for item in details),
-            2,
-        )
-    else:
-        totals["holiday_payment_hours"] = (
-            round(hp_data["amount"] / round(minimum_wage, 2), 2)
-            if minimum_wage else 0
-        )
+    totals["holiday_payment_hours"] = round(
+        sum(float(item.get("hours") or 0) for item in details),
+        2,
+    )
 
 
 def _calculate_month_eligible_minutes(

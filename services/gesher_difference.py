@@ -32,7 +32,7 @@ COMPLETION_PASSTHROUGH_TARGETS = {
     "vacation_days_taken": "427",
     "sick_days_accrued": "410",
     "vacation_days_accrued": "799",
-    "sick_payment": "306",
+    "sick_payment": "331",
     "vacation": "332",
     "vacation_minutes": "332",
 }
@@ -45,7 +45,7 @@ COMPLETION_TARGET_DISPLAY_NAMES = {
     "243": "תומך מקצועי - לתשלום ידני",
     "253": "הפרשי השלמות לא לפנסיה",
     "317": "הפרשי השלמות לפנסיה",
-    "306": "תשלום מחלה רטרו",
+    "331": "תשלום מחלה רטרו",
     "332": "תשלום חופשה רטרו",
     "410": "זכות מחלה רטרו",
     "414": "ניצול מחלה רטרו",
@@ -53,7 +53,7 @@ COMPLETION_TARGET_DISPLAY_NAMES = {
     "799": "זכות חופשה רטרו",
 }
 COMPLETION_QUANTITY_TARGET_SYMBOLS = {"410", "414", "427", "799"}
-COMPLETION_HOURS_TARGET_SYMBOLS = {"306", "332"}
+COMPLETION_HOURS_TARGET_SYMBOLS = {"331", "332"}
 
 
 class CompletionGesherBlockedError(Exception):

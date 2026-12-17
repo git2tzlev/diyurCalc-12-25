@@ -455,6 +455,26 @@ class TestGesherExportWithWageChange(unittest.TestCase):
         self.assertAlmostEqual(hours, 4.0, places=2)
         self.assertAlmostEqual(rate, NEW_MINIMUM_WAGE, places=2)
 
+    def test_sick_hours_paid_uses_sick_base_rate(self):
+        """ייצוא מחלה - תעריף בסיס המחלה (כולל תוספות ASD) במקום שכר מינימום."""
+        totals = {'sick_payment': 41.40 * 4, 'sick_rate': 41.40}
+        hours, rate = calculate_value(totals, 'sick_payment', 'sick_hours_paid', NEW_MINIMUM_WAGE)
+        self.assertAlmostEqual(hours, 4.0, places=2)
+        self.assertEqual(rate, 41.40)
+
+    def test_vacation_hours_use_vacation_base_rate(self):
+        """ייצוא חופשה - שעות × תעריף בסיס החופשה הממוצע."""
+        totals = {'vacation': 480, 'vacation_rate': 38.4}
+        hours, rate = calculate_value(totals, 'vacation', 'hours_100', NEW_MINIMUM_WAGE)
+        self.assertEqual(hours, 8.0)
+        self.assertEqual(rate, 38.4)
+
+    def test_vacation_without_base_rate_falls_back_to_minimum(self):
+        """סיכום בלי vacation_rate (למשל חודש בלי נתונים) - שכר מינימום."""
+        hours, rate = calculate_value({'vacation': 480}, 'vacation', 'hours_100', NEW_MINIMUM_WAGE)
+        self.assertEqual(hours, 8.0)
+        self.assertEqual(rate, NEW_MINIMUM_WAGE)
+
     def test_standby_not_affected_in_export(self):
         """ייצוא כוננות - לא מושפע משכר מינימום."""
         totals = {'standby_payment': 210.0}  # 3 × 70₪

@@ -500,7 +500,7 @@
 
         {% set vacation_hours = ((monthly_totals.vacation_minutes or 0) / 60) | round(2) %}
         {% if vacation_hours > 0 %}
-        {% set row_payment_vacation = (vacation_hours * ((minimum_wage * 1.0) | round(2))) | round(2) %}
+        {% set row_payment_vacation = (vacation_hours * ((monthly_totals.vacation_rate or minimum_wage) | round(2))) | round(2) %}
         {% set display_total.sum = display_total.sum + row_payment_vacation %}
         <tr class="summary-row" style="background:#e8f5e9;">
           <td style="text-align: right;">ימי חופשה:</td>
@@ -521,8 +521,9 @@
 
         {% if (monthly_totals.sick_minutes or 0) > 0 or (monthly_totals.sick_days_taken or 0) > 0 %}
         {% set sick_raw = monthly_totals.sick_payment or 0 %}
-        {% set sick_paid_hours = (sick_raw / minimum_wage) | round(2) if minimum_wage > 0 and sick_raw > 0 else 0 %}
-        {% set row_payment_sick = (sick_paid_hours * ((minimum_wage * 1.0) | round(2))) | round(2) %}
+        {% set sick_base_rate = (monthly_totals.sick_rate or minimum_wage) | round(2) %}
+        {% set sick_paid_hours = (sick_raw / sick_base_rate) | round(2) if sick_base_rate > 0 and sick_raw > 0 else 0 %}
+        {% set row_payment_sick = (sick_paid_hours * sick_base_rate) | round(2) %}
         {% set display_total.sum = display_total.sum + row_payment_sick %}
         {% set sick_raw_hours = ((monthly_totals.sick_minutes or 0) / 60) | round(2) %}
         {% set sick_effective_hours = ((monthly_totals.effective_sick_minutes or 0) / 60) | round(2) %}

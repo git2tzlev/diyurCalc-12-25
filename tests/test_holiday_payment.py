@@ -21,6 +21,7 @@ from core.holiday_payment import (
 )
 from core.constants import (
     ASD_HOUSING_ARRAY_ID,
+    ASD_SENIORITY_SUPPLEMENT,
     COMPLETION_APARTMENT_IDS,
     HIGH_FUNCTIONING_APT_TYPE,
     HOLIDAY_PAY_MIN_SENIORITY_MONTHS,
@@ -64,6 +65,9 @@ def _make_report(person_id, apartment_id, report_date, housing_array_id=None,
     }
 
 
+# תוספת שעתית של סוג דירה תפקוד נמוך (אגורות), כמו בטבלת apartment_types
+LOW_FUNCTIONING_SUPPLEMENT = 300
+
 # תאריך התחלה עם ותק מספיק (ברירת מחדל לבדיקות)
 VETERAN_START = date(2020, 1, 1)
 
@@ -71,6 +75,17 @@ VETERAN_START = date(2020, 1, 1)
 def _start_dates(*person_ids):
     """יצירת מיפוי person_start_dates עם ותק מספיק."""
     return {pid: VETERAN_START for pid in person_ids}
+
+
+def _patch_holiday_rate_sources(test_case, type_supplements=None):
+    """נטרול שליפות התעריף מה-DB: אין תעריפי מערך, תוספות סוג דירה לפי הפרמטר."""
+    for target, value in (
+        ("core.history.get_all_housing_rates_for_month", {}),
+        ("core.holiday_payment._load_apartment_type_supplements", type_supplements or {}),
+    ):
+        patcher = patch(target, return_value=value)
+        patcher.start()
+        test_case.addCleanup(patcher.stop)
 
 
 def _get_amount(result, person_id):
@@ -351,6 +366,7 @@ class TestCalculateHolidayPayments(unittest.TestCase):
         # Reset cache
         import core.holiday_payment as hp_mod
         hp_mod._weekday_shift_work_minutes_cache = None
+        _patch_holiday_rate_sources(self)
 
         self.minimum_wage = 32.3
         self.full_shift_pay = round(480 / 60, 2) * round(self.minimum_wage, 2)  # 8 * 32.3
@@ -911,6 +927,7 @@ class TestHolidayPayPerApartmentOverride(unittest.TestCase):
 
         import core.holiday_payment as hp_mod
         hp_mod._weekday_shift_work_minutes_cache = None
+        _patch_holiday_rate_sources(self)
 
         self.minimum_wage = 33.49
 
@@ -1029,10 +1046,15 @@ class TestAsdHolidayPayment(unittest.TestCase):
 
         import core.holiday_payment as hp_mod
         hp_mod._weekday_shift_work_minutes_cache = None
+        _patch_holiday_rate_sources(self, {LOW_FUNCTIONING_APT_TYPE: LOW_FUNCTIONING_SUPPLEMENT})
 
         self.minimum_wage = 32.3
         self.full_shift_pay = round(480 / 60, 2) * round(self.minimum_wage, 2)
         self.half_shift_pay = round(480 / 2 / 60, 2) * round(self.minimum_wage, 2)
+        # מדריך ותיק (VETERAN_START) ב-ASD מקבל גם תוספת ותק, ובתפקוד נמוך גם תוספת סוג דירה
+        asd_rate = self.minimum_wage + ASD_SENIORITY_SUPPLEMENT / 100
+        self.asd_full_shift_pay = round(480 / 60, 2) * round(asd_rate, 2)
+        self.asd_low_full_shift_pay = round(480 / 60, 2) * round(asd_rate + LOW_FUNCTIONING_SUPPLEMENT / 100, 2)
 
     def test_asd_two_permanent_both_get_full_shift(self):
         """2 קבועים בדירת ASD, אף אחד לא עבד בחג → כל אחד משמרת שלמה."""
@@ -1054,8 +1076,8 @@ class TestAsdHolidayPayment(unittest.TestCase):
             all_reports=reports, person_types=person_types,
             person_start_dates=_start_dates(1, 2),
         )
-        self.assertAlmostEqual(_get_amount(result, 1), self.full_shift_pay)
-        self.assertAlmostEqual(_get_amount(result, 2), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 1), self.asd_full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 2), self.asd_full_shift_pay)
 
     def test_asd_low_functioning_also_full_shift(self):
         """דירת תפקוד נמוך (ASD) — גם משמרת שלמה עם 2+ קבועים."""
@@ -1077,8 +1099,8 @@ class TestAsdHolidayPayment(unittest.TestCase):
             all_reports=reports, person_types=person_types,
             person_start_dates=_start_dates(1, 2),
         )
-        self.assertAlmostEqual(_get_amount(result, 1), self.full_shift_pay)
-        self.assertAlmostEqual(_get_amount(result, 2), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 1), self.asd_low_full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 2), self.asd_low_full_shift_pay)
 
     def test_asd_one_worked_other_gets_full(self):
         """2 קבועים בדירת ASD, אחד עבד בחג → השני מקבל משמרת שלמה."""
@@ -1104,7 +1126,7 @@ class TestAsdHolidayPayment(unittest.TestCase):
             person_start_dates=_start_dates(1, 2),
         )
         self.assertEqual(_get_amount(result, 1), 0)
-        self.assertAlmostEqual(_get_amount(result, 2), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 2), self.asd_full_shift_pay)
 
     def test_non_asd_still_gets_half(self):
         """דירה רגילה (לא ASD) עם 2+ קבועים → עדיין חצי משמרת."""
@@ -1156,10 +1178,10 @@ class TestAsdHolidayPayment(unittest.TestCase):
         # person 1: full (ASD apt 100) + half (regular apt 200)
         self.assertAlmostEqual(
             _get_amount(result, 1),
-            self.full_shift_pay + self.half_shift_pay,
+            self.asd_full_shift_pay + self.half_shift_pay,
         )
         # person 2: full (ASD apt 100)
-        self.assertAlmostEqual(_get_amount(result, 2), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 2), self.asd_full_shift_pay)
         # person 3: half (regular apt 200)
         self.assertAlmostEqual(_get_amount(result, 3), self.half_shift_pay)
 
@@ -1200,13 +1222,13 @@ class TestAsdHolidayPayment(unittest.TestCase):
             person_start_dates=_start_dates(1, 2, 3),
         )
         # person 1: עבד ביום 1, לא עבד ביום 2 → 1 × full
-        self.assertAlmostEqual(_get_amount(result, 1), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 1), self.asd_full_shift_pay)
         self.assertEqual(result[1]["count"], 1)
         # person 2: לא עבד ביום 1, עבד ביום 2 → 1 × full
-        self.assertAlmostEqual(_get_amount(result, 2), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 2), self.asd_full_shift_pay)
         self.assertEqual(result[2]["count"], 1)
         # person 3: לא עבד בשני הימים → 2 × full
-        self.assertAlmostEqual(_get_amount(result, 3), self.full_shift_pay * 2)
+        self.assertAlmostEqual(_get_amount(result, 3), self.asd_full_shift_pay * 2)
         self.assertEqual(result[3]["count"], 2)
 
     def test_asd_saved_assignment_supports_third_guide_full_shift(self):
@@ -1239,9 +1261,9 @@ class TestAsdHolidayPayment(unittest.TestCase):
                 person_start_dates=_start_dates(1, 2, 3),
             )
 
-        self.assertAlmostEqual(_get_amount(result, 1), self.full_shift_pay)
-        self.assertAlmostEqual(_get_amount(result, 2), self.full_shift_pay)
-        self.assertAlmostEqual(_get_amount(result, 3), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 1), self.asd_full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 2), self.asd_full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 3), self.asd_full_shift_pay)
 
     @patch("app_utils._fetch_weekday_overrides_for_month")
     @patch("app_utils._build_sick_vacation_segments")
@@ -1275,7 +1297,7 @@ class TestAsdHolidayPayment(unittest.TestCase):
             person_start_dates=_start_dates(1, 2),
         )
         # 510 min = 8.5 hours, full shift for both (ASD)
-        expected_full = round(510 / 60, 2) * round(self.minimum_wage, 2)
+        expected_full = round(510 / 60, 2) * round(self.minimum_wage + ASD_SENIORITY_SUPPLEMENT / 100, 2)
         self.assertAlmostEqual(_get_amount(result, 1), expected_full)
         self.assertAlmostEqual(_get_amount(result, 2), expected_full)
 
@@ -1319,8 +1341,72 @@ class TestAsdHolidayPayment(unittest.TestCase):
             person_start_dates=_start_dates(1, 2),
         )
         # רק קבוע אחד בדירה (person 2 מחליף) → full shift
-        self.assertAlmostEqual(_get_amount(result, 1), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 1), self.asd_full_shift_pay)
         self.assertEqual(_get_amount(result, 2), 0)
+
+    def test_asd_under_one_year_gets_no_seniority_supplement(self):
+        """ASD: ותק של 3+ חודשים מזכה בחג, אבל תוספת ותק רק משנה ומעלה."""
+        holiday = date(2025, 10, 2)
+        cache = _make_shabbat_cache_with_holiday([holiday])
+        reports = [
+            _make_report(1, 100, date(2025, 10, 5),
+                         housing_array_id=ASD_HOUSING_ARRAY_ID,
+                         apartment_type_id=LOW_FUNCTIONING_APT_TYPE),
+        ]
+
+        result = calculate_holiday_payments(
+            self.conn, 2025, 10, cache, self.minimum_wage,
+            all_reports=reports, person_types={1: PERMANENT_EMPLOYEE_TYPE},
+            person_start_dates={1: date(2025, 3, 1)},
+        )
+        # תוספת תפקוד נמוך בלבד
+        expected = round(480 / 60, 2) * round(self.minimum_wage + LOW_FUNCTIONING_SUPPLEMENT / 100, 2)
+        self.assertAlmostEqual(_get_amount(result, 1), expected)
+
+    def test_asd_married_fixed_rate_replaces_supplements(self):
+        """ASD נשוי עם תעריף חול קבוע (40₪): החג לפי התעריף הקבוע, בלי תוספות."""
+        holiday = date(2026, 9, 22)
+        cache = _make_shabbat_cache_with_holiday([holiday])
+        reports = [
+            _make_report(1, 100, date(2026, 9, 5),
+                         housing_array_id=ASD_HOUSING_ARRAY_ID,
+                         apartment_type_id=LOW_FUNCTIONING_APT_TYPE),
+        ]
+        housing_rates = {
+            (103, ASD_HOUSING_ARRAY_ID): {
+                "weekday_single_rate": None, "weekday_single_wage_percentage": None,
+                "weekday_married_rate": 4000, "weekday_married_wage_percentage": None,
+                "shabbat_rate": None, "shabbat_wage_percentage": None,
+            }
+        }
+
+        with patch("core.history.get_all_housing_rates_for_month", return_value=housing_rates), \
+             patch("core.holiday_payment._get_apartment_work_minutes", return_value={100: 480}):
+            result = calculate_holiday_payments(
+                self.conn, 2026, 9, cache, self.minimum_wage,
+                all_reports=reports, person_types={1: PERMANENT_EMPLOYEE_TYPE},
+                person_start_dates=_start_dates(1), person_is_married={1: True},
+            )
+        self.assertAlmostEqual(_get_amount(result, 1), 8 * 40.0)
+
+    def test_asd_details_keep_work_hours_with_higher_rate(self):
+        """שעות החג (לאחוז משרה בהבראה) נשארות שעות משמרת, גם כשהתעריף גבוה משכר מינימום."""
+        holiday = date(2025, 10, 2)
+        cache = _make_shabbat_cache_with_holiday([holiday])
+        reports = [
+            _make_report(1, 100, date(2025, 10, 5),
+                         housing_array_id=ASD_HOUSING_ARRAY_ID,
+                         apartment_type_id=LOW_FUNCTIONING_APT_TYPE),
+        ]
+
+        result = calculate_holiday_payments(
+            self.conn, 2025, 10, cache, self.minimum_wage,
+            all_reports=reports, person_types={1: PERMANENT_EMPLOYEE_TYPE},
+            person_start_dates=_start_dates(1),
+        )
+        detail = result[1]["details"][0]
+        self.assertEqual(detail["hours"], 8.0)
+        self.assertAlmostEqual(detail["hourly_rate"], 32.3 + 3 + 3)
 
 
 class TestSeniorityFilter(unittest.TestCase):
@@ -1336,10 +1422,15 @@ class TestSeniorityFilter(unittest.TestCase):
 
         import core.holiday_payment as hp_mod
         hp_mod._weekday_shift_work_minutes_cache = None
+        _patch_holiday_rate_sources(self, {LOW_FUNCTIONING_APT_TYPE: LOW_FUNCTIONING_SUPPLEMENT})
 
         self.minimum_wage = 32.3
         self.full_shift_pay = round(480 / 60, 2) * round(self.minimum_wage, 2)
         self.half_shift_pay = round(480 / 2 / 60, 2) * round(self.minimum_wage, 2)
+        # מדריך ותיק (VETERAN_START) ב-ASD מקבל גם תוספת ותק, ובתפקוד נמוך גם תוספת סוג דירה
+        asd_rate = self.minimum_wage + ASD_SENIORITY_SUPPLEMENT / 100
+        self.asd_full_shift_pay = round(480 / 60, 2) * round(asd_rate, 2)
+        self.asd_low_full_shift_pay = round(480 / 60, 2) * round(asd_rate + LOW_FUNCTIONING_SUPPLEMENT / 100, 2)
 
     def test_has_sufficient_seniority_true(self):
         """ותק 3+ חודשים → True."""
@@ -1447,7 +1538,7 @@ class TestSeniorityFilter(unittest.TestCase):
             person_start_dates=person_start_dates,
         )
         # ASD → משמרת שלמה לוותיק
-        self.assertAlmostEqual(_get_amount(result, 1), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 1), self.asd_full_shift_pay)
         # חדש: לא מקבל (אין ותק ב-ASD)
         self.assertEqual(_get_amount(result, 2), 0)
 
@@ -1476,7 +1567,7 @@ class TestSeniorityFilter(unittest.TestCase):
             person_start_dates=person_start_dates,
         )
         # ASD → ותיק מקבל שלמה
-        self.assertAlmostEqual(_get_amount(result, 1), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 1), self.asd_full_shift_pay)
 
 
     def test_both_new_guides_no_payment(self):
@@ -1531,7 +1622,7 @@ class TestSeniorityFilter(unittest.TestCase):
             person_start_dates=person_start_dates,
         )
         # ASD → משמרת שלמה, אבל רק הוותיק מקבל
-        self.assertAlmostEqual(_get_amount(result, 1), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 1), self.asd_full_shift_pay)
         self.assertEqual(_get_amount(result, 2), 0)
 
     def test_asd_low_functioning_new_guide_no_payment(self):
@@ -1559,7 +1650,7 @@ class TestSeniorityFilter(unittest.TestCase):
             person_start_dates=person_start_dates,
         )
         # ASD תפקוד נמוך → משמרת שלמה, אבל רק הוותיק מקבל
-        self.assertAlmostEqual(_get_amount(result, 1), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 1), self.asd_low_full_shift_pay)
         self.assertEqual(_get_amount(result, 2), 0)
 
     def test_new_guide_worked_holiday_veteran_gets_full_asd(self):
@@ -1590,7 +1681,7 @@ class TestSeniorityFilter(unittest.TestCase):
             person_start_dates=person_start_dates,
         )
         # ASD → ותיק eligible (לא עבד בחג), משמרת שלמה
-        self.assertAlmostEqual(_get_amount(result, 1), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 1), self.asd_full_shift_pay)
         # חדש עבד בחג → לא eligible בכלל (וגם אין ותק)
         self.assertEqual(_get_amount(result, 2), 0)
 
@@ -1663,8 +1754,8 @@ class TestSeniorityFilter(unittest.TestCase):
             person_start_dates=person_start_dates,
         )
         # ASD: 3 קבועים → שלמה לוותיקים, חדש לא מקבל
-        self.assertAlmostEqual(_get_amount(result, 1), self.full_shift_pay)
-        self.assertAlmostEqual(_get_amount(result, 2), self.full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 1), self.asd_full_shift_pay)
+        self.assertAlmostEqual(_get_amount(result, 2), self.asd_full_shift_pay)
         self.assertEqual(_get_amount(result, 3), 0)
 
 

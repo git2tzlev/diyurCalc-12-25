@@ -1138,7 +1138,7 @@
                 {# שורת חופשה - חישוב בשיטת גשר: שעות × תעריף #}
                 {% set vacation_hours = ((monthly_totals.vacation_minutes or 0) / 60) | round(2) %}
                 {% if vacation_hours > 0 %}
-                {% set row_payment_vacation = (vacation_hours * ((minimum_wage * 1.0) | round(2))) | round(2) %}
+                {% set row_payment_vacation = (vacation_hours * ((monthly_totals.vacation_rate or minimum_wage) | round(2))) | round(2) %}
                 {% set display_total.sum = display_total.sum + row_payment_vacation %}
                 <tr style="background-color: #e8f5e9; font-weight: bold; border-top: 1px solid #ccc;">
                   <td style="text-align: right; padding: 6px 8px;">
@@ -1166,8 +1166,9 @@
                 {# שורת מחלה - חישוב בשיטת גשר: שעות משולמות × תעריף #}
                 {% if (monthly_totals.sick_minutes or 0) > 0 or (monthly_totals.sick_days_taken or 0) > 0 %}
                 {% set sick_raw = monthly_totals.sick_payment or 0 %}
-                {% set sick_paid_hours = (sick_raw / minimum_wage) | round(2) if minimum_wage > 0 and sick_raw > 0 else 0 %}
-                {% set row_payment_sick = (sick_paid_hours * ((minimum_wage * 1.0) | round(2))) | round(2) %}
+                {% set sick_base_rate = (monthly_totals.sick_rate or minimum_wage) | round(2) %}
+                {% set sick_paid_hours = (sick_raw / sick_base_rate) | round(2) if sick_base_rate > 0 and sick_raw > 0 else 0 %}
+                {% set row_payment_sick = (sick_paid_hours * sick_base_rate) | round(2) %}
                 {% set display_total.sum = display_total.sum + row_payment_sick %}
                 {% set sick_raw_hours = ((monthly_totals.sick_minutes or 0) / 60) | round(2) %}
                 {% set sick_effective_hours = ((monthly_totals.effective_sick_minutes or 0) / 60) | round(2) %}
@@ -1676,8 +1677,8 @@
                   {% if key == 'standby' %}
                     {% set row_total = monthly_totals.standby_payment or 0 %}
                   {% elif key == 'vacation' %}
-                    {# חופשה: שעות × תעריף בסיס #}
-                    {% set row_total = hours_rounded * (minimum_wage | round(2)) %}
+                    {# חופשה: שעות × תעריף בסיס ממוצע של החופשה #}
+                    {% set row_total = hours_rounded * ((monthly_totals.vacation_rate or minimum_wage) | round(2)) %}
                   {% elif key == 'travel' or key == 'extras' or key == 'extras_for_pension' or key == 'sick_payment' or key == 'professional_support' or key == 'holiday_payment' or key == 'recovery_pay' or key == 'clothing_pay' or key == 'completion_non_pension' or key == 'completion_pension' or key == 'completion_sick_pay' or key == 'completion_vacation_pay' %}
                     {% set row_total = val %}
                   {% elif key in completion_days_keys %}
@@ -1734,7 +1735,7 @@
                     <td>{{ row_total | format_currency }}</td>
                   {% elif key == 'vacation' %}
                     <td>{{ hours_rounded }}</td>
-                    <td>{{ "%.2f"|format(minimum_wage) }} ₪</td>
+                    <td>{{ "%.2f"|format(monthly_totals.vacation_rate or minimum_wage) }} ₪</td>
                     <td>{{ row_total | format_currency }}</td>
                     {% elif key == 'travel' %}
                     {# נסיעות - סכום ישיר בשקלים #}
@@ -1787,9 +1788,10 @@
                     <td>-</td>
                   {% elif key == 'sick_payment' %}
                     {# תשלום מחלה #}
-                    {% set sick_paid_hours = (val / minimum_wage) if minimum_wage > 0 else 0 %}
+                    {% set sick_base_rate = (monthly_totals.sick_rate or minimum_wage) | round(2) %}
+                    {% set sick_paid_hours = (val / sick_base_rate) if sick_base_rate > 0 else 0 %}
                     <td>{{ sick_paid_hours | round(2) }}</td>
-                    <td>{{ "%.2f"|format(minimum_wage) }} ₪</td>
+                    <td>{{ "%.2f"|format(sick_base_rate) }} ₪</td>
                     <td>{{ row_total | format_currency }}</td>
                     {% elif key == 'calc_variable' %}
                     {# שעות בתעריף משתנה - כמות 1, תעריף = סה"כ (כמו בגשר) #}

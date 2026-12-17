@@ -96,8 +96,8 @@ def test_completion_audit_rows_compares_badge_amount_and_quantity():
         [_audit_row(symbol="414", quantity=2.0, amount=0.0, rate=0.0)],
     )
     rate = compare_completion_audit_rows(
-        [_audit_row(symbol="306", quantity=2.0, amount=70.8, rate=35.4)],
-        [_audit_row(symbol="306", quantity=2.0, amount=70.8, rate=35.0)],
+        [_audit_row(symbol="331", quantity=2.0, amount=70.8, rate=35.4)],
+        [_audit_row(symbol="331", quantity=2.0, amount=70.8, rate=35.0)],
     )
 
     assert amount[0]["category"] == "mismatch"
@@ -632,7 +632,7 @@ def test_completion_rows_map_sick_and_vacation_to_retro_symbols():
     rows = finalize_completion_rows(build_completion_gesher_rows(diffs))
 
     assert [(row["symbol"], row["quantity"], row["rate"], row["amount"]) for row in rows] == [
-        ("306", 8.0, 35.4, 283.2),
+        ("331", 8.0, 35.4, 283.2),
         ("332", 4.0, 35.4, 141.6),
         ("410", 0.07, 0.0, 0.0),
         ("414", 2.0, 0.0, 0.0),
@@ -692,12 +692,12 @@ def test_completion_hours_rows_keep_one_line_per_rate():
 
 def test_merge_completion_rows_keeps_hours_and_money_rows_apart():
     event_rows = finalize_completion_rows([{
-        "employer_code": "400", "employee_code": "000123", "symbol": "306",
+        "employer_code": "400", "employee_code": "000123", "symbol": "331",
         "quantity": 8.0, "rate": 35.4, "amount": 283.2, "source_symbols": "319",
     }])
     legacy_rows = finalize_completion_rows([
         {
-            "employer_code": "400", "employee_code": "000123", "symbol": "306",
+            "employer_code": "400", "employee_code": "000123", "symbol": "331",
             "quantity": 2.0, "rate": 35.4, "amount": 70.8, "source_symbols": "319",
         },
         {
@@ -709,6 +709,6 @@ def test_merge_completion_rows_keeps_hours_and_money_rows_apart():
     merged = _merge_completion_rows(event_rows, legacy_rows)
 
     assert [(row["symbol"], row["quantity"], row["rate"], row["amount"]) for row in merged] == [
-        ("306", 10.0, 35.4, 354.0),
         ("317", 0.0, 100.0, 100.0),
+        ("331", 10.0, 35.4, 354.0),
     ]

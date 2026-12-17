@@ -83,7 +83,7 @@
   </section>
 
   {% for guide in guides %}
-  <details class="cmp-guide">
+  <details class="cmp-guide" id="guide-{{ guide.person_id }}">
     <summary class="cmp-guide-head">
       <span class="cmp-arrow" aria-hidden="true">▾</span>
       <span class="cmp-guide-title">
@@ -132,7 +132,7 @@
         {% endif %}
         {% if guide.approved_count %}
         <form method="post" action="/completions/status?payment_year={{ selected_year }}&payment_month={{ selected_month }}&person_id={{ guide.person_id }}&from_status=included_in_export&to_status=open&token={{ completion_status_token|urlencode }}">
-          <button type="submit" class="cmp-btn reopen">בטל אישור</button>
+          <button type="submit" class="cmp-btn reopen">בטל ייצוא</button>
         </form>
         <form method="post" action="/completions/status?payment_year={{ selected_year }}&payment_month={{ selected_month }}&person_id={{ guide.person_id }}&from_status=included_in_export&to_status=exported&token={{ completion_status_token|urlencode }}" onsubmit="return confirm('לסמן את כל ההשלמות של המדריך כשולמו?');">
           <button type="submit" class="cmp-btn paid">סמן כשולם</button>
@@ -175,6 +175,23 @@
               {%- else %} {{ "%.2f"|format(badge.amount) }} ₪{% endif %}</bdi>
           </span>
           {% endfor %}
+          {% set month_return_to = "/completions?year=%d&month=%d#guide-%d"|format(selected_year, selected_month, guide.person_id) %}
+          {% set month_status_url = "/completions/status?payment_year=%d&payment_month=%d&person_id=%d&work_year=%d&work_month=%d"|format(selected_year, selected_month, guide.person_id, month.work_year, month.work_month) ~ "&token=" ~ completion_status_token|urlencode ~ "&return_to=" ~ month_return_to|urlencode %}
+          <span class="cmp-actions cmp-month-actions">
+            {% if month.open_count and not month.validation_errors %}
+            <form method="post" action="{{ month_status_url }}&from_status=open&to_status=included_in_export">
+              <button type="submit" class="cmp-btn approve">אשר לייצוא</button>
+            </form>
+            {% endif %}
+            {% if month.approved_count %}
+            <form method="post" action="{{ month_status_url }}&from_status=included_in_export&to_status=open">
+              <button type="submit" class="cmp-btn reopen">בטל ייצוא</button>
+            </form>
+            <form method="post" action="{{ month_status_url }}&from_status=included_in_export&to_status=exported" onsubmit="return confirm('לסמן את השלמות חודש העבודה {{ "%02d"|format(month.work_month) }}/{{ month.work_year }} כשולמו?');">
+              <button type="submit" class="cmp-btn paid">סמן כשולם</button>
+            </form>
+            {% endif %}
+          </span>
         </div>
 
         {% if month.validation_errors %}
@@ -423,6 +440,8 @@
     margin-bottom: 6px;
   }
   .cmp-month-head h4 { margin: 0; font-size: 14px; }
+  .cmp-month-actions { margin-inline-start: auto; }
+  .cmp-month-actions .cmp-btn { padding: 4px 8px; font-size: 12px; }
   .cmp-legacy-title { margin: 10px 0 4px; font-size: 12px; }
   .cmp-error-box {
     margin: 6px 0;
@@ -654,6 +673,15 @@
   const missingGesherScanToken = {{ missing_gesher_scan_token|tojson }};
   let completionEmailEventSource = null;
   let completionEmailStartTime = null;
+
+  // אחרי פעולה על חודש עבודה חוזרים לכרטיס המדריך פתוח
+  const returnedGuide = window.location.hash.startsWith('#guide-')
+    ? document.getElementById(window.location.hash.slice(1))
+    : null;
+  if (returnedGuide) {
+    returnedGuide.open = true;
+    returnedGuide.scrollIntoView({ block: 'start' });
+  }
 
   async function scanMissingGesherCandidates() {
     const button = document.getElementById('missingGesherScanBtn');

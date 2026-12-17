@@ -25,13 +25,20 @@ EXCLUDED_EXPORT_CODES = {'130', '199'}
 
 COMPLETION_EXPORT_CODES = {
     "253": ("completion_non_pension", "money", "הפרשי השלמות לא לפנסיה"),
-    "306": ("completion_sick_pay", "completion_hours", "תשלום מחלה רטרו"),
     "317": ("completion_pension", "money", "הפרשי השלמות לפנסיה"),
+    "331": ("completion_sick_pay", "completion_hours", "תשלום מחלה רטרו"),
     "332": ("completion_vacation_pay", "completion_hours", "תשלום חופשה רטרו"),
     "410": ("completion_sick_entitlement", "completion_days", "זכות מחלה רטרו"),
     "414": ("completion_sick_days", "completion_days", "ניצול מחלה רטרו"),
     "427": ("completion_vacation_days", "completion_days", "ניצול חופשה רטרו"),
     "799": ("completion_vacation_entitlement", "completion_days", "זכות חופשה רטרו"),
+}
+
+# רכיבי שעות חופשה/מחלה -> שדה תעריף הבסיס הממוצע שלהם ב-monthly_totals
+ABSENCE_RATE_KEYS = {
+    "vacation": "vacation_rate",
+    "vacation_minutes": "vacation_rate",
+    "sick_minutes": "sick_rate",
 }
 
 COMPLETION_TOTAL_KEYS = {
@@ -504,6 +511,9 @@ def calculate_value(totals: Dict, internal_key: str, value_type: str, minimum_wa
                 internal_key,
                 totals.get('average_base_rate', minimum_wage),
             )
+        elif internal_key in ABSENCE_RATE_KEYS:
+            # חופשה/מחלה - תעריף בסיס ממוצע (כולל תוספת סוג דירה וותק ASD)
+            base_rate = totals.get(ABSENCE_RATE_KEYS[internal_key]) or minimum_wage
         else:
             base_rate = minimum_wage
         hourly_rate = round(base_rate * multiplier, 2)
@@ -539,11 +549,12 @@ def calculate_value(totals: Dict, internal_key: str, value_type: str, minimum_wa
             return (0.0, 0.0)
 
     elif value_type == 'sick_hours_paid':
-        # תשלום מחלה - שעות משולמות (תשלום / תעריף) עם תעריף 100%
+        # תשלום מחלה - שעות משולמות (תשלום / תעריף) בתעריף בסיס ממוצע של המחלה
         sick_payment = totals.get('sick_payment', 0) or 0
-        if sick_payment > 0 and minimum_wage > 0:
-            paid_hours = round(sick_payment / minimum_wage, 2)
-            return (paid_hours, round(minimum_wage, 2))
+        sick_rate = round(totals.get('sick_rate') or minimum_wage, 2)
+        if sick_payment > 0 and sick_rate > 0:
+            paid_hours = round(sick_payment / sick_rate, 2)
+            return (paid_hours, sick_rate)
         else:
             return (0.0, 0.0)
 

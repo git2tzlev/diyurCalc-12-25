@@ -1010,10 +1010,8 @@ def calculate_monthly_summary(
             monthly_totals["holiday_payment_rate"] = hp_data["rate"]
             hp_details = hp_data.get("details", []) or []
             monthly_totals["holiday_payment_details"] = hp_details
-            monthly_totals["holiday_payment_hours"] = (
-                round(sum(float(item.get("hours") or 0) for item in hp_details), 2)
-                if hp_details
-                else (round(hp / round(minimum_wage, 2), 2) if minimum_wage else 0)
+            monthly_totals["holiday_payment_hours"] = round(
+                sum(float(item.get("hours") or 0) for item in hp_details), 2
             )
             hp_rounded = round(round(hp, 2), 1)
             monthly_totals["total_payment"] += hp_rounded

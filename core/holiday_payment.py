@@ -513,6 +513,7 @@ def _calculate_special_holiday_day_pay(
     apartment_type_id: int,
     housing_array_id: int | None,
     is_married: bool,
+    hourly_wage_supplement: int | float,
     minimum_wage: float,
     year: int,
     month: int,
@@ -521,6 +522,8 @@ def _calculate_special_holiday_day_pay(
 ) -> Dict[str, float]:
     """
     תשלום חג מיוחד לסוגי דירה כלניות/בראשית: עבודה + כוננות פחות 70.
+
+    hourly_wage_supplement: תוספת סוג דירה + ותק ASD באגורות, לשעות העבודה בלבד.
 
     Returns:
         פירוק התשלום: total, work_hours, work_rate, work_pay,
@@ -570,6 +573,7 @@ def _calculate_special_holiday_day_pay(
             apartment_type_id=apartment_type_id,
             housing_array_id=housing_array_id,
             is_married=is_married,
+            hourly_wage_supplement=hourly_wage_supplement,
             minimum_wage=minimum_wage,
             year=year,
             month=month,
@@ -929,6 +933,78 @@ def _uses_global_holiday_work_exclusion(year: int, month: int) -> bool:
     return (year, month) >= GLOBAL_HOLIDAY_WORK_EXCLUSION_START
 
 
+def _load_apartment_type_supplements(conn, apartment_type_ids: Set[int | None]) -> Dict[int, int]:
+    """תוספת שעתית (באגורות) לכל סוג דירה."""
+    type_ids = [type_id for type_id in apartment_type_ids if type_id is not None]
+    if not type_ids:
+        return {}
+    cursor = conn.cursor(cursor_factory=psycopg2.extras.DictCursor)
+    try:
+        cursor.execute(
+            "SELECT id, hourly_wage_supplement FROM apartment_types WHERE id = ANY(%s)",
+            (type_ids,),
+        )
+        return {row["id"]: row["hourly_wage_supplement"] or 0 for row in cursor.fetchall()}
+    finally:
+        cursor.close()
+
+
+def _person_holiday_day_pay(
+    conn,
+    *,
+    apartment_id: int,
+    apartment_type_id: int | None,
+    housing_array_id: int | None,
+    work_minutes: int,
+    is_full_shift: bool,
+    is_married: bool,
+    start_date: Any,
+    type_supplements: Dict[int, int],
+    housing_rates_cache: dict,
+    apartment_housing_map: Dict[int, int | None],
+    minimum_wage: float,
+    year: int,
+    month: int,
+) -> Tuple[float, float, Dict[str, float] | None]:
+    """
+    תשלום יום חג אחד למדריך זכאי.
+
+    התעריף הוא בסיס משמרת החול של המדריך - כולל תוספת סוג דירה ותוספת ותק ASD,
+    ותעריף קבוע של המערך (למשל נשוי ב-ASD) כשקיים.
+
+    Returns:
+        (סכום, תעריף שעתי, פירוק כלניות/בראשית או None)
+    """
+    from app_utils import _absence_base_rate, _get_asd_seniority_supplement
+
+    hourly_supplement = type_supplements.get(apartment_type_id, 0)
+    if is_asd_housing_array(housing_array_id):
+        hourly_supplement += _get_asd_seniority_supplement(PERMANENT_EMPLOYEE_TYPE, start_date, year, month)
+
+    if apartment_type_id in SPECIAL_ABSENCE_PAYMENT_APT_TYPES:
+        full_breakdown = _calculate_special_holiday_day_pay(
+            conn,
+            apartment_type_id=apartment_type_id,
+            housing_array_id=housing_array_id,
+            is_married=is_married,
+            hourly_wage_supplement=hourly_supplement,
+            minimum_wage=minimum_wage,
+            year=year,
+            month=month,
+            apartment_id=apartment_id,
+            apartment_housing_map=apartment_housing_map,
+        )
+        breakdown = _scale_special_breakdown(full_breakdown, 1.0 if is_full_shift else 0.5)
+        return breakdown["total"], breakdown["work_rate"], breakdown
+
+    hourly_rate = round(
+        _absence_base_rate(housing_array_id, is_married, hourly_supplement, minimum_wage, housing_rates_cache),
+        2,
+    )
+    shift_minutes = work_minutes if is_full_shift else work_minutes / 2
+    return round(shift_minutes / 60, 2) * hourly_rate, hourly_rate, None
+
+
 def calculate_holiday_payments(
     conn,
     year: int,
@@ -1162,13 +1238,16 @@ def calculate_holiday_payments(
     )
 
     # חישוב תשלום חג
+    from core.history import get_all_housing_rates_for_month
+
     result: Dict[int, dict] = {}
+    housing_rates_cache = get_all_housing_rates_for_month(conn, year, month)
+    type_supplements = _load_apartment_type_supplements(conn, set(apartment_type_map.values()))
 
     for apartment_id, permanent_guides in apt_permanent_guides.items():
         work_minutes = apt_work_minutes.get(apartment_id, 480)
         apartment_type_id = apartment_type_map.get(apartment_id)
-        full_shift_pay = round(work_minutes / 60, 2) * round(minimum_wage, 2)
-        half_shift_pay = round(work_minutes / 2 / 60, 2) * round(minimum_wage, 2)
+        housing_array_id = apartment_housing_map.get(apartment_id)
 
         for holiday_date in holiday_dates:
             permanent_guides_on_date = {
@@ -1190,32 +1269,28 @@ def calculate_holiday_payments(
                 continue
 
             # מערך דיור ASD → תמיד משמרת שלמה
-            is_asd = is_asd_housing_array(apartment_housing_map.get(apartment_id))
-            is_full_shift = num_permanent == 1 or is_asd
-            pay = full_shift_pay if is_full_shift else half_shift_pay
+            is_full_shift = num_permanent == 1 or is_asd_housing_array(housing_array_id)
 
             for person_id in eligible:
-                if not _has_sufficient_seniority(
-                    person_start_dates.get(person_id), year, month,
-                ):
+                start_date = person_start_dates.get(person_id)
+                if not _has_sufficient_seniority(start_date, year, month):
                     continue
-                day_breakdown = None
-                if apartment_type_id in SPECIAL_ABSENCE_PAYMENT_APT_TYPES:
-                    full_breakdown = _calculate_special_holiday_day_pay(
-                        conn,
-                        apartment_type_id=apartment_type_id,
-                        housing_array_id=apartment_housing_map.get(apartment_id),
-                        is_married=_person_is_married_on(person_id, holiday_date),
-                        minimum_wage=minimum_wage,
-                        year=year,
-                        month=month,
-                        apartment_id=apartment_id,
-                        apartment_housing_map=apartment_housing_map,
-                    )
-                    day_breakdown = _scale_special_breakdown(
-                        full_breakdown, 1.0 if is_full_shift else 0.5
-                    )
-                    pay = day_breakdown["total"]
+                pay, hourly_rate, day_breakdown = _person_holiday_day_pay(
+                    conn,
+                    apartment_id=apartment_id,
+                    apartment_type_id=apartment_type_id,
+                    housing_array_id=housing_array_id,
+                    work_minutes=work_minutes,
+                    is_full_shift=is_full_shift,
+                    is_married=_person_is_married_on(person_id, holiday_date),
+                    start_date=start_date,
+                    type_supplements=type_supplements,
+                    housing_rates_cache=housing_rates_cache,
+                    apartment_housing_map=apartment_housing_map,
+                    minimum_wage=minimum_wage,
+                    year=year,
+                    month=month,
+                )
                 if person_id not in result:
                     result[person_id] = {"amount": 0.0, "count": 0, "rate": pay, "details": []}
                     if day_breakdown:
@@ -1226,7 +1301,8 @@ def calculate_holiday_payments(
                     "holiday_date": holiday_date,
                     "apartment_id": apartment_id,
                     "amount": pay,
-                    "hours": round(pay / round(minimum_wage, 2), 2) if minimum_wage else 0,
+                    "hours": round(pay / hourly_rate, 2) if hourly_rate else 0,
+                    "hourly_rate": hourly_rate,
                 })
 
     return result

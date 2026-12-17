@@ -137,7 +137,7 @@ def test_approved_sick_day_is_calculated_as_retro_sick_symbols(calculate, load_e
     result = build_salary_impact_completion_rows(object(), 2026, 7)
 
     assert [(row["symbol"], row["quantity"], row["rate"]) for row in result["rows"]] == [
-        ("306", 8.0, 35.4),
+        ("331", 8.0, 35.4),
         ("410", 0.07, 0.0),
         ("414", 1.0, 0.0),
     ]

@@ -1,5 +1,5 @@
 
-from typing import Dict, List, Tuple, Any, Optional
+from typing import Dict, Iterable, List, Tuple, Any, Optional
 from datetime import datetime, timedelta, date
 from decimal import Decimal, ROUND_HALF_UP
 from core.time_utils import (
@@ -480,6 +480,16 @@ def _mul_pay(hours: float, rate: float) -> float:
     return float((Decimal(str(hours)) * Decimal(str(rate))).quantize(Decimal('0.1'), rounding=ROUND_HALF_UP))
 
 
+def _weighted_average_rate(weighted_rates: Iterable[tuple[float, float]]) -> float:
+    """ממוצע תעריפים משוקלל לפי משקל (שעות/דקות). מחזיר 0 כשאין משקל."""
+    total_weight = 0.0
+    total_rate_x_weight = 0.0
+    for weight, rate in weighted_rates:
+        total_weight += weight
+        total_rate_x_weight += weight * rate
+    return round(total_rate_x_weight / total_weight, 2) if total_weight > 0 else 0.0
+
+
 def _absence_payment_shift_id(apartment_type_id: int | None) -> int | None:
     """משמרת מקור לתשלום חג/חופשה/מחלה בסוגי דירה מיוחדים."""
     if apartment_type_id == KALANIYOT_APT_TYPE:
@@ -487,6 +497,32 @@ def _absence_payment_shift_id(apartment_type_id: int | None) -> int | None:
     if apartment_type_id == BERESHIT_APT_TYPE:
         return NIGHT_SHIFT_ID
     return None
+
+
+def _absence_base_rate(
+    housing_array_id: int | None,
+    is_married: bool,
+    hourly_wage_supplement: int | float,
+    minimum_wage: float,
+    housing_rates_cache: dict | None,
+) -> float:
+    """
+    תעריף בסיס לשעת חופשה/מחלה/חג: תעריף משמרת חול של המדריך במערך שלו.
+
+    כולל תוספת סוג דירה ותוספת ותק ASD (hourly_wage_supplement, באגורות) כשהתעריף
+    הוא שכר מינימום + תוספות. תעריף קבוע של המערך (למשל נשוי ב-ASD) גובר, כמו בעבודה.
+    """
+    return get_effective_hourly_rate(
+        {
+            "shift_type_id": WEEKDAY_SHIFT_TYPE_ID,
+            "housing_array_id": housing_array_id,
+            "is_married": is_married,
+            "hourly_wage_supplement": hourly_wage_supplement,
+        },
+        minimum_wage,
+        is_shabbat=False,
+        housing_rates_cache=housing_rates_cache,
+    )
 
 
 def _calculate_special_absence_segment_payment(
@@ -499,6 +535,7 @@ def _calculate_special_absence_segment_payment(
     apartment_type_id: int | None,
     housing_array_id: int | None,
     is_married: bool,
+    hourly_wage_supplement: int | float,
     minimum_wage: float,
     year: int,
     month: int,
@@ -506,6 +543,8 @@ def _calculate_special_absence_segment_payment(
 ) -> tuple[float, int, float]:
     """
     חישוב סגמנט חופשה/מחלה מיוחד: עבודה לפי תעריף משמרת, כוננות כתשלום כוננות פחות 70.
+
+    hourly_wage_supplement: תוספת סוג דירה + ותק ASD באגורות (חלה כשהתעריף הוא שכר מינימום + תוספות).
 
     Returns:
         (payment, paid_minutes, effective_rate)
@@ -525,7 +564,7 @@ def _calculate_special_absence_segment_payment(
         "shift_type_id": shift_type_id,
         "housing_array_id": housing_array_id,
         "is_married": is_married,
-        "hourly_wage_supplement": 0,
+        "hourly_wage_supplement": hourly_wage_supplement,
     }
     rate = get_effective_hourly_rate(
         report,
@@ -2096,6 +2135,9 @@ def get_daily_segments_data(
             seniority_supplement,
         )
 
+    # חופשה/מחלה משולמות לפי בסיס שכולל את אותן תוספות (סוג דירה + ותק ASD)
+    absence_supplements = {key: supplements[0] for key, supplements in work_hour_rate_supplements.items()}
+
     for (ha_id, rate_apt_type_id), (effective_supplement, apartment_supplement, seniority_supplement) in work_hour_rate_supplements.items():
         rate_key = (WORK_HOUR_SHIFT_ID, ha_id, rate_apt_type_id)
         if rate_key in shift_rates:
@@ -3059,6 +3101,7 @@ def get_daily_segments_data(
             # עיבוד סגמנטי חופשה
             for s, e, actual_date, v_apt_name, v_apt_type_name, v_ha_name, v_rate_apt_type_name, sid, seg_id, apt_type, married, housing_array_id, actual_apt_type in vacation_segments:
                 duration = e - s
+                absence_supplement = absence_supplements.get((housing_array_id, apt_type), 0)
                 if apt_type in SPECIAL_ABSENCE_PAYMENT_APT_TYPES:
                     pay, paid_minutes, effective_rate = _calculate_special_absence_segment_payment(
                         conn,
@@ -3069,15 +3112,18 @@ def get_daily_segments_data(
                         apartment_type_id=apt_type,
                         housing_array_id=housing_array_id,
                         is_married=bool(married),
+                        hourly_wage_supplement=absence_supplement,
                         minimum_wage=minimum_wage,
                         year=year,
                         month=month,
                         housing_rates_cache=housing_rates_cache,
                     )
                 else:
-                    pay = _mul_pay(round(duration / 60, 2), round(minimum_wage, 2))  # חופשה = שעות ותעריף מעוגלים (שיטת מירב)
+                    effective_rate = _absence_base_rate(
+                        housing_array_id, bool(married), absence_supplement, minimum_wage, housing_rates_cache
+                    )
+                    pay = _mul_pay(round(duration / 60, 2), round(effective_rate, 2))  # חופשה = שעות ותעריף מעוגלים (שיטת מירב)
                     paid_minutes = duration
-                    effective_rate = minimum_wage
                 d_calc100 += paid_minutes
                 d_payment += pay
 
@@ -3114,6 +3160,7 @@ def get_daily_segments_data(
                 sick_rate = get_sick_payment_rate(sick_day_num)
 
                 # חישוב תשלום לפי האחוז המדורג - שעות ותעריף מעוגלים (שיטת מירב)
+                absence_supplement = absence_supplements.get((housing_array_id, apt_type), 0)
                 if apt_type in SPECIAL_ABSENCE_PAYMENT_APT_TYPES:
                     base_pay, paid_minutes, effective_rate = _calculate_special_absence_segment_payment(
                         conn,
@@ -3124,6 +3171,7 @@ def get_daily_segments_data(
                         apartment_type_id=apt_type,
                         housing_array_id=housing_array_id,
                         is_married=bool(married),
+                        hourly_wage_supplement=absence_supplement,
                         minimum_wage=minimum_wage,
                         year=year,
                         month=month,
@@ -3131,9 +3179,11 @@ def get_daily_segments_data(
                     )
                     pay = _round_pay(base_pay * sick_rate)
                 else:
-                    pay = _mul_pay(round(duration / 60, 2), round(minimum_wage, 2) * sick_rate)
+                    effective_rate = _absence_base_rate(
+                        housing_array_id, bool(married), absence_supplement, minimum_wage, housing_rates_cache
+                    )
+                    pay = _mul_pay(round(duration / 60, 2), round(effective_rate, 2) * sick_rate)
                     paid_minutes = duration
-                    effective_rate = minimum_wage
                 d_calc100 += paid_minutes
                 d_payment += pay
 
@@ -3176,6 +3226,7 @@ def get_daily_segments_data(
                         apartment_type_id=apt_type,
                         housing_array_id=entry.get("housing_array_id"),
                         is_married=bool(married),
+                        hourly_wage_supplement=0,
                         minimum_wage=minimum_wage,
                         year=year,
                         month=month,
@@ -3350,10 +3401,13 @@ def get_daily_segments_data(
             all_events.append({"start": s, "end": e, "type": "work", "label": l, "shift_id": sid, "apartment_name": apt_name or "", "apartment_type_id": actual_apt_type, "rate_apt_type": rate_apt_type, "actual_date": actual_date or day_date, "housing_array_id": housing_array_id, "apartment_type_name": apt_type_name or "", "housing_array_name": ha_name or "", "rate_apt_type_name": rate_apt_type_name or "", "apt_type_change_date": apt_type_change_date or "", "apt_city": apt_city or ""})
         for s, e, seg_id, apt, married, actual_date, _shift_type_id, actual_apt_type, _standby_defined_end, sb_apt_city in standby_segments:
             all_events.append({"start": s, "end": e, "type": "standby", "label": "כוננות", "seg_id": seg_id, "apt": apt, "actual_apt_type": actual_apt_type, "married": married, "actual_date": actual_date or day_date, "apt_city": sb_apt_city or ""})
-        for s, e, actual_date, v_apt_name, v_apt_type_name, v_ha_name, v_rate_apt_type_name, *_ in vacation_segments:
-            all_events.append({"start": s, "end": e, "type": "vacation", "label": "חופשה", "actual_date": actual_date or day_date, "apartment_name": v_apt_name or "", "apartment_type_name": v_apt_type_name or "", "housing_array_name": v_ha_name or "", "rate_apt_type_name": v_rate_apt_type_name or ""})
-        for s, e, actual_date, sk_apt_name, sk_apt_type_name, sk_ha_name, sk_rate_apt_type_name, *_ in sick_segments:
-            all_events.append({"start": s, "end": e, "type": "sick", "label": "מחלה", "actual_date": actual_date or day_date, "apartment_name": sk_apt_name or "", "apartment_type_name": sk_apt_type_name or "", "housing_array_name": sk_ha_name or "", "rate_apt_type_name": sk_rate_apt_type_name or ""})
+        for absence_type, absence_label, absence_segments in (("vacation", "חופשה", vacation_segments), ("sick", "מחלה", sick_segments)):
+            for s, e, actual_date, ab_apt_name, ab_apt_type_name, ab_ha_name, ab_rate_apt_type_name, _sid, _seg_id, apt_type, married, housing_array_id, _actual_apt_type in absence_segments:
+                absence_rate = _absence_base_rate(
+                    housing_array_id, bool(married), absence_supplements.get((housing_array_id, apt_type), 0),
+                    minimum_wage, housing_rates_cache,
+                )
+                all_events.append({"start": s, "end": e, "type": absence_type, "label": absence_label, "actual_date": actual_date or day_date, "apartment_name": ab_apt_name or "", "apartment_type_name": ab_apt_type_name or "", "housing_array_name": ab_ha_name or "", "rate_apt_type_name": ab_rate_apt_type_name or "", "absence_rate": absence_rate})
 
         all_events.sort(key=lambda x: x["start"])
 
@@ -4021,7 +4075,8 @@ def get_daily_segments_data(
                 elif etype == "vacation" or etype == "sick":
                     duration = end - start
                     hrs = round(duration / 60, 2)  # שעות מעוגלות
-                    pay = hrs * round(minimum_wage, 2)  # שיטת מירב
+                    absence_rate = event["absence_rate"]
+                    pay = hrs * round(absence_rate, 2)  # שיטת מירב
                     d_payment += pay
                     d_calc100 += duration  # מחלה/חופשה = 100%
 
@@ -4043,7 +4098,7 @@ def get_daily_segments_data(
                         "segments": [(f"{start // 60 % 24:02d}:{start % 60:02d}", f"{end // 60 % 24:02d}:{end % 60:02d}", label)],
                         "break_reason": "",
                         "from_prev_day": start >= MINUTES_PER_DAY,
-                        "effective_rate": minimum_wage,
+                        "effective_rate": absence_rate,
                     })
 
                 last_end = end
@@ -4525,6 +4580,15 @@ def aggregate_daily_segments_to_monthly(
         }
         for detail in sorted(sick_payment_details_by_rate.values(), key=lambda item: item["rate"])
     ]
+
+    # תעריף בסיס ממוצע לחופשה/מחלה (לגשר ולתצוגה) - משוקלל לפי שעות ההיעדרות.
+    # כוננות של חופשה/מחלה מיוחדת (0 דקות) אינה משפיעה על הממוצע.
+    monthly_totals["vacation_rate"] = _weighted_average_rate(
+        (detail["hours"], detail["rate"]) for detail in vacation_payment_details_by_rate.values()
+    ) or minimum_wage
+    monthly_totals["sick_rate"] = _weighted_average_rate(
+        (detail["raw_minutes"], detail["rate"]) for detail in sick_payment_details_by_rate.values()
+    ) or minimum_wage
 
     # שליפת נסיעות ותוספות - שימוש בנתונים שנטענו מראש אם קיימים
     if preloaded_payment_comps is not None:

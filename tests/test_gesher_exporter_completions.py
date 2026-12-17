@@ -15,7 +15,7 @@ def test_with_completion_export_codes_adds_virtual_completion_symbols():
     assert result["360"] == ("calc100", "hours_100", "שעות רגילות")
     assert result["253"] == ("completion_non_pension", "money", "הפרשי השלמות לא לפנסיה")
     assert result["317"] == ("completion_pension", "money", "הפרשי השלמות לפנסיה")
-    assert result["306"] == ("completion_sick_pay", "completion_hours", "תשלום מחלה רטרו")
+    assert result["331"] == ("completion_sick_pay", "completion_hours", "תשלום מחלה רטרו")
     assert result["332"] == ("completion_vacation_pay", "completion_hours", "תשלום חופשה רטרו")
     assert result["414"] == ("completion_sick_days", "completion_days", "ניצול מחלה רטרו")
     assert result["427"] == ("completion_vacation_days", "completion_days", "ניצול חופשה רטרו")
@@ -37,7 +37,7 @@ def test_completion_quantity_and_rate_per_symbol_type():
     row = {"quantity": 8.0, "rate": 35.4, "amount": 283.2}
 
     assert _completion_quantity_and_rate({**row, "symbol": "317"}) == (0.0, 283.2)
-    assert _completion_quantity_and_rate({**row, "symbol": "306"}) == (8.0, 35.4)
+    assert _completion_quantity_and_rate({**row, "symbol": "331"}) == (8.0, 35.4)
     assert _completion_quantity_and_rate({"symbol": "414", "quantity": 2.0}) == (2.0, 0.0)
 
 
@@ -135,7 +135,7 @@ def test_retro_hours_add_money_while_retro_days_stay_out_of_the_money_total():
     grand_totals = {"rounded_total": 500.0}
     rows = [
         {
-            "person_id": 10, "employee_code": "000010", "symbol": "306",
+            "person_id": 10, "employee_code": "000010", "symbol": "331",
             "quantity": 8.0, "rate": 35.4, "amount": 283.2,
         },
         {
